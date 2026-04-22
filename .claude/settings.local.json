@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm start *)",
+      "Bash(npm install *)",
+      "Bash(npm config *)",
+      "Bash(python pomodoro.py)",
+      "Bash(where python3 *)",
+      "Bash(where py *)",
+      "Bash(dir \"C:\\\\Python*\")",
+      "Bash(python3 pomodoro.py)",
+      "Read(//c/Program Files/**)",
+      "Read(//c/Users/Administrator/AppData/Local/Programs/**)",
+      "Bash(electron --version)",
+      "Bash(npm --version)",
+      "Bash(npx electron *)",
+      "Bash(export ELECTRON_MIRROR=\"https://npmmirror.com/mirrors/electron/\")",
+      "Bash(node install.js)",
+      "Bash(tasklist)",
+      "Skill(update-config)",
+      "Bash(npx skills *)",
+      "Bash(git config *)",
+      "Bash(git init *)",
+      "Bash(curl *)",
+      "Bash(git remote *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git branch *)",
+      "Bash(git push *)",
+      "Bash(echo \"node_modules/\")",
+      "Bash(git rm *)",
+      "Bash(netstat -ano)",
+      "Bash(git fetch *)",
+      "Bash(git ls-tree *)",
+      "Bash(git checkout *)"
+    ]
+  }
+}

@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>番茄钟</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background-color: #f5f5f5;
+      color: #333333;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+
+    .mode-tabs {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px;
+      padding-bottom: 8px;
+    }
+
+    .mode-tab {
+      font-size: 12px;
+      letter-spacing: 2px;
+      color: #999999;
+      cursor: pointer;
+      padding: 8px 4px;
+      transition: color 0.2s;
+    }
+
+    .mode-tab.active {
+      color: #333333;
+      font-weight: 600;
+    }
+
+    .timer-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      position: relative;
+    }
+
+    .timer-ring {
+      width: 220px;
+      height: 220px;
+      border: 3px solid #dddddd;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #ffffff;
+    }
+
+    .timer-ring.running {
+      border-color: #e74c3c;
+    }
+
+    .progress-ring {
+      position: absolute;
+    }
+
+    .progress-ring-progress {
+      transition: stroke-dashoffset 0.5s ease;
+    }
+
+    .timer-ring.running .progress-ring-progress {
+      stroke: #e74c3c;
+    }
+
+    .timer-display {
+      font-family: 'Courier New', monospace;
+      font-size: 56px;
+      font-weight: 200;
+      letter-spacing: 4px;
+    }
+
+    .timer-display.running {
+      color: #e74c3c;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 24px;
+      padding: 24px;
+    }
+
+    .btn-reset {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: none;
+      background-color: #e0e0e0;
+      color: #666666;
+      font-size: 16px;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+
+    .btn-reset:hover {
+      background-color: #d0d0d0;
+    }
+
+    .btn-start {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      border: none;
+      background-color: #e74c3c;
+      color: #ffffff;
+      font-size: 24px;
+      cursor: pointer;
+      transition: background-color 0.2s, transform 0.1s;
+    }
+
+    .btn-start:hover {
+      background-color: #c0392b;
+    }
+
+    .btn-start:active {
+      transform: scale(0.95);
+    }
+
+    .pomodoro-count {
+      text-align: center;
+      padding: 16px;
+      color: #888888;
+      font-size: 14px;
+    }
+
+    .progress-ring-bg {
+      stroke: #e0e0e0;
+    }
+  </style>
+</head>
+<body>
+  <div class="mode-tabs">
+    <div class="mode-tab active" data-mode="work">WORK</div>
+    <div class="mode-tab" data-mode="short">SHORT BREAK</div>
+    <div class="mode-tab" data-mode="long">LONG BREAK</div>
+  </div>
+
+  <div class="timer-container">
+    <div class="timer-ring" id="timerRing">
+      <svg class="progress-ring" width="220" height="220">
+        <circle class="progress-ring-bg" cx="110" cy="110" r="100" fill="none" stroke="#2d2d2d" stroke-width="6"/>
+        <circle class="progress-ring-progress" id="progressRing" cx="110" cy="110" r="100" fill="none" stroke="#e74c3c" stroke-width="6" stroke-linecap="round" transform="rotate(-90 110 110)"/>
+      </svg>
+      <div class="timer-display" id="timerDisplay">25:00</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-reset" id="btnReset">↺</button>
+    <button class="btn-start" id="btnStart">▶</button>
+  </div>
+
+  <div class="pomodoro-count" id="pomodoroCount">🍅 × 0</div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+
+    const MODES = {
+      work: { duration: 25 * 60, label: 'WORK' },
+      short: { duration: 5 * 60, label: 'SHORT BREAK' },
+      long: { duration: 15 * 60, label: 'LONG BREAK' }
+    };
+
+    let currentMode = 'work';
+    let timeLeft = MODES.work.duration;
+    let isRunning = false;
+    let pomodoroCount = 0;
+    let intervalId = null;
+
+    const timerDisplay = document.getElementById('timerDisplay');
+    const progressRing = document.getElementById('progressRing');
+    const btnStart = document.getElementById('btnStart');
+    const pomodoroCountEl = document.getElementById('pomodoroCount');
+    const modeTabs = document.querySelectorAll('.mode-tab');
+
+    // Progress ring circumference
+    const radius = 100;
+    const circumference = 2 * Math.PI * radius;
+    progressRing.style.strokeDasharray = circumference;
+    progressRing.style.strokeDashoffset = 0;
+
+    function updateDisplay() {
+      const minutes = Math.floor(timeLeft / 60);
+      const seconds = timeLeft % 60;
+      timerDisplay.textContent =
+        `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+      updateProgressRing();
+    }
+
+    function updateProgressRing() {
+      const totalDuration = MODES[currentMode].duration;
+      const progress = timeLeft / totalDuration;
+      const offset = circumference * (1 - progress);
+      progressRing.style.strokeDashoffset = offset;
+    }
+
+    function updateModeTab() {
+      modeTabs.forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.mode === currentMode);
+      });
+    }
+
+    function startTimer() {
+      isRunning = true;
+      btnStart.textContent = '❚❚';
+      timerDisplay.classList.add('running');
+
+      if (intervalId) clearInterval(intervalId);
+      intervalId = setInterval(() => {
+        timeLeft--;
+        updateDisplay();
+
+        if (timeLeft <= 0) {
+          clearInterval(intervalId);
+          isRunning = false;
+          onTimerComplete();
+        }
+      }, 1000);
+    }
+
+    function pauseTimer() {
+      isRunning = false;
+      btnStart.textContent = '▶';
+      timerDisplay.classList.remove('running');
+      timerRing.classList.remove('running');
+      clearInterval(intervalId);
+    }
+
+    function resetTimer() {
+      pauseTimer();
+      timeLeft = MODES[currentMode].duration;
+      updateDisplay();
+    }
+
+    function onTimerComplete() {
+      const message = currentMode === 'work'
+        ? '时间到！该休息了'
+        : '休息结束！继续工作';
+
+      // Send notification
+      if (Notification.permission === 'granted') {
+        new Notification('番茄钟', { body: message });
+      } else if (Notification.permission !== 'denied') {
+        Notification.requestPermission();
+      }
+
+      // Update pomodoro count and switch mode
+      if (currentMode === 'work') {
+        pomodoroCount++;
+        pomodoroCountEl.textContent = `🍅 × ${pomodoroCount}`;
+        currentMode = pomodoroCount % 4 === 0 ? 'long' : 'short';
+      } else {
+        currentMode = 'work';
+      }
+
+      timeLeft = MODES[currentMode].duration;
+      updateModeTab();
+      updateDisplay();
+
+      btnStart.textContent = '▶';
+      timerDisplay.classList.remove('running');
+    }
+
+    function switchMode(mode) {
+      if (isRunning) {
+        pauseTimer();
+      }
+      currentMode = mode;
+      timeLeft = MODES[mode].duration;
+      updateModeTab();
+      updateDisplay();
+    }
+
+    btnStart.addEventListener('click', () => {
+      if (isRunning) {
+        pauseTimer();
+      } else {
+        startTimer();
+      }
+    });
+
+    btnReset.addEventListener('click', resetTimer);
+
+    modeTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        switchMode(tab.dataset.mode);
+      });
+    });
+
+    updateDisplay();
+  </script>
+</body>
+</html>
